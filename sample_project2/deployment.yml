@@ -1,0 +1,32 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: my-app
+  labels:
+    app: my-app
+spec:
+  replicas: 3            # Number of pods
+  selector:
+    matchLabels:
+      app: my-app
+  template:
+    metadata:
+      labels:
+        app: my-app
+    spec:
+      containers:
+      - name: my-app-container
+        image: 132501409623.dkr.ecr.us-east-1.amazonaws.com/navamanii:latest   # CHANGE THIS
+        imagePullPolicy: IfNotPresent
+        ports:
+        - containerPort: 5000                     # App port inside container
+        resources:
+          requests:
+            cpu: "100m"
+            memory: "128Mi"
+          limits:
+            cpu: "500m"
+            memory: "256Mi"
+        env:
+        - name: env
+          value: my-app

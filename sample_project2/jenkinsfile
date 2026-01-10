@@ -1,0 +1,82 @@
+pipeline{
+    agent any
+    environment{
+        SONARQUBE_SERVER='sonarqubeserver'
+        PATH ="/opt/sonar-scanner-8.0.1.6346-linux-x64/bin:$PATH"
+        IMAGE_NAME = 'project2'
+        ECR_REPO='132501409623.dkr.ecr.us-east-1.amazonaws.com/navamanii'        
+    }
+    stages{
+        stage('checkout'){
+            steps{
+                git branch: 'main', credentialsId: 'gitpass', url: 'https://github.com/navamanimaran/project2/'
+            }
+        } 
+        stage('image tag'){
+            steps{
+                script{
+                    def shortHash = sh (
+                        script: "git rev-parse --short HEAD",
+                        returnStdout: true
+                    ).trim()
+                    env.IMAGE_TAG = "${BUILD_NUMBER}-${shortHash}"
+                    echo "using image tag : ${IMAGE_TAG}"
+
+                }
+            }
+        }
+        stage('sonarqube analysis'){
+            steps{
+                withSonarQubeEnv("${SONARQUBE_SERVER}"){
+                    sh 'sonar-scanner'
+                }
+            }
+        }
+        stage('build'){
+            steps{
+                echo "using updated image tag = ${IMAGE_NAME}:${IMAGE_TAG}"
+                sh 'docker build -t ${IMAGE_NAME}:${IMAGE_TAG} .'
+
+            }
+        } 
+        stage('image scan'){
+            steps{
+                sh 'trivy image ${IMAGE_NAME}:${IMAGE_TAG} > report.txt'
+            }
+        } 
+        stage('push to ECR'){
+            steps{
+                withCredentials([aws(accessKeyVariable: 'AWS_ACCESS_KEY_ID', credentialsId: 'awspass', secretKeyVariable: 'AWS_SECRET_ACCESS_KEY')]){
+                 sh '''
+                 aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin 132501409623.dkr.ecr.us-east-1.amazonaws.com
+                 docker tag $IMAGE_NAME:$IMAGE_TAG 132501409623.dkr.ecr.us-east-1.amazonaws.com/navamanii:$IMAGE_TAG
+                 docker push 132501409623.dkr.ecr.us-east-1.amazonaws.com/navamanii:$IMAGE_TAG
+                 '''
+                }
+            }
+        }
+        stage('update gitops repo'){
+            steps{
+                withCredentials([usernamePassword(credentialsId: 'gitpass', passwordVariable: 'GIT_PASSWORD', usernameVariable: 'GIT_USERNAME')]) {
+                    sh '''
+                      rm -rf deploy2
+                      git clone https://${GIT_USERNAME}:${GIT_PASSWORD}@github.com/navamanimaran/deploy2.git
+                      cd deploy2/kops || exit 1
+                      echo "before update:"
+                      grep image deployment.yml
+                      sed -i "s#image: ${ECR_REPO}:.*#image: ${ECR_REPO}:${IMAGE_TAG}#g" deployment.yml
+                      echo "after update:"
+                      grep image deployment.yml
+                      git config user.email "dedisa2055@gmail.com"
+                      git config user.name "navamani1"
+                      git add deployment.yml
+                      git commit -m "update image tag to ${IMAGE_TAG} (build${BUILD_NUMBER})" || echo "no change to commit"
+                      git push origin main
+                    
+                    '''
+                }
+            }
+        }
+        
+    }
+}
