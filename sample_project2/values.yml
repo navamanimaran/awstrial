@@ -1,0 +1,35 @@
+#global:
+#  image:
+#    tag: v2.10.3
+
+server:
+  service:
+    type: NodePort
+    nodePortHttp: 30080
+    nodePortHttps: 30443
+    ports:
+     http: 80
+     https: 443 
+
+  insecure: true
+  extraArgs:
+    - --insecure
+
+  ingress:
+    enabled: false
+
+configs:
+  cm:
+    server.insecure: "true"
+
+redis:
+  enabled: true
+
+controller:
+  replicas: 1
+
+repoServer:
+  replicas: 1
+
+applicationSet:
+  replicas: 1
